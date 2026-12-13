@@ -31,7 +31,7 @@ main{padding:36px 0 32px}
 .num small{font-size:.42em;font-weight:600;color:var(--mute);margin-inline-start:6px}
 .note{color:var(--mute);font-size:15px;margin:0}
 .kv{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
-.kv span{color:var(--mute)}.kv b{font-weight:600;text-align:end}
+.kv span{color:var(--mute);white-space:nowrap}.kv b{font-weight:600;text-align:end}
 .rank{display:flex;gap:16px;align-items:center;margin:6px 0 4px}
 .medal{position:relative;width:96px;height:96px;flex:none}
 .medal img{position:absolute;inset:0;width:100%;height:100%}
@@ -43,11 +43,41 @@ main{padding:36px 0 32px}
 .status{display:inline-flex;gap:10px;align-items:center;align-self:flex-start;padding:6px 14px;border-radius:999px;background:light-dark(#efe7dc,#2b211e);font-weight:600}
 .status i{width:10px;height:10px;border-radius:50%;background:#8a7a70}
 .status.on{background:light-dark(#dff2e1,#1f3a22)}.status.on i{background:#3fbf55;box-shadow:0 0 0 4px #3fbf5533}
+.tabs{display:flex;gap:8px;margin-top:24px;flex-wrap:wrap}
+.tabs a{padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600;color:#cdbcaa;background:#2b211e;min-height:44px;display:inline-flex;align-items:center}
+.tabs a[aria-current]{background:var(--dire);color:#fff}
+h3{font:700 30px/1.05 "Roboto Condensed",sans-serif;margin:0 0 14px}
+.block{margin-top:36px}
+.legend{color:var(--mute);font-size:14px;margin:-6px 0 12px}
+.big{display:flex;align-items:baseline;gap:12px;margin:8px 0 10px;flex-wrap:wrap}
+.big strong{font:700 44px/1 "Roboto Condensed",sans-serif}
+.big span{color:var(--mute)}
+.wlbar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:light-dark(#ece3d6,#2c2320);margin-bottom:6px}
+.wlbar i{display:block}
+.W{background:#3a9a48}.L{background:var(--dire)}
+.days{display:flex;align-items:flex-end;gap:3px;height:170px}
+.days div{flex:1;display:flex;flex-direction:column-reverse;height:100%}
+.days i{display:block}.days i.L{border-radius:3px 3px 0 0}
+.dlab{display:flex;gap:3px;margin-top:6px;color:var(--mute);font-size:13px}
+.dlab span{flex:1;text-align:center;white-space:nowrap}
+.hrow{display:grid;grid-template-columns:48px minmax(0,1fr) 60px;gap:12px;align-items:center;padding:7px 0}
+.hrow img,td img{width:48px;height:27px;border-radius:3px;object-fit:cover;background:#3a2c27}
+.hname{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+.hname small{color:var(--mute);font-weight:400}
+.bar{height:8px;background:light-dark(#ece3d6,#2c2320);border-radius:4px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%}
+.pct{text-align:end;font:700 20px "Roboto Condensed",sans-serif}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:start;color:var(--mute);font-weight:500;padding:8px;border-bottom:2px solid var(--line)}
+td{padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td img{vertical-align:middle;margin-inline-end:8px}
+.res{font-weight:700}
 button{font:600 16px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:8px;cursor:pointer;background:transparent;color:var(--ink);border:1px solid var(--line)}
 button:focus-visible,a:focus-visible{outline:3px solid #e8b54a;outline-offset:2px}
 .msg{padding:48px 0;text-align:center;color:var(--mute)}
 footer{padding:28px 0;color:var(--mute);font-size:14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
-@media(max-width:600px){.hero{grid-template-columns:1fr}.ava{width:84px;height:84px}.medal{width:76px;height:76px}}
+@media(max-width:600px){table{font-size:13px}.hero{grid-template-columns:1fr}.ava{width:84px;height:84px}.medal{width:76px;height:76px}}
 @media(prefers-reduced-motion:no-preference){.status.on i{animation:pulse 1.6s infinite}@keyframes pulse{50%{box-shadow:0 0 0 7px #3fbf5500}}}
 </style>
 </head>
@@ -79,17 +109,25 @@ const ago = t => {
   return d + ' ' + plural(d, ['день', 'дня', 'дней']) + ' назад';
 };
 const when = t => new Date(t * 1000).toLocaleString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-let liveTimer;
+const CDN = 'https://cdn.cloudflare.steamstatic.com';
+const DAY = 86400;
+const MODES = {1:'Все выбирают',22:'Все выбирают',23:'Турбо',2:'Режим капитанов',3:'Случайный драфт',4:'Одиночный драфт',5:'Случайные герои',16:'Драфт капитанов',18:'Ability Draft',20:'Случайный бой насмерть',21:'1 на 1'};
+const FIELDS = ['match_id','player_slot','radiant_win','duration','start_time','hero_id','kills','deaths','assists','gold_per_min','xp_per_min','hero_damage','game_mode','lobby_type'];
+const dec = n => n.toFixed(1).replace('.', ',');
+const pct = (w, g) => g ? Math.round(w / g * 100) : 0;
+const mmss = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+let liveTimer, D = null, S = null, liveHTML = null;
 
 async function load() {
   clearInterval(liveTimer);
   try {
     const [p, totals, recent, month, H] = await Promise.all([
       get(`/players/${ID}`), get(`/players/${ID}/totals?significant=0`), get(`/players/${ID}/recentMatches`),
-      get(`/players/${ID}/matches?date=30&significant=0&project=start_time&project=duration`),
+      get(`/players/${ID}/matches?date=30&significant=0&` + FIELDS.map(f => 'project=' + f).join('&')),
       get('/constants/heroes')]);
     if (!p.profile) throw new Error('у аккаунта нет открытого профиля');
-    render(p, totals, recent, month, H);
+    D = { p, totals, recent, month, H }; S = null;
+    show();
     const check = () => checkLive(H);
     check(); liveTimer = setInterval(check, 60000);
   } catch (e) {
@@ -97,7 +135,46 @@ async function load() {
   }
 }
 
-function render(p, totals, recent, month, H) {
+const hero = id => (D.H[id] || { localized_name: 'Герой ' + id, img: '' });
+const himg = id => hero(id).img ? CDN + hero(id).img : '';
+
+// Tabs: overview (no hash) and #stats.
+async function show() {
+  if (!D) return;
+  const tab = location.hash === '#stats' ? 'stats' : 'overview';
+  if (tab === 'stats' && !S) {
+    render(tab, '<p class="msg">Загружаем статистику…</p>');
+    try {
+      const [wl, heroes] = await Promise.all([get(`/players/${ID}/wl?significant=0`), get(`/players/${ID}/heroes`)]);
+      S = { wl, heroes };
+    } catch (e) { return render(tab, `<p class="msg">Не удалось загрузить статистику: ${esc(e.message)}.</p>`); }
+    if ((location.hash === '#stats') !== (tab === 'stats')) return;
+  }
+  render(tab, tab === 'stats' ? statsHTML() : overviewHTML());
+  if (tab === 'overview' && liveHTML) Object.assign(document.getElementById('live'), liveHTML);
+}
+
+function render(tab, body) {
+  const pr = D.p.profile, rt = D.p.rank_tier || 0, tier = Math.floor(rt / 10), stars = rt % 10;
+  const medal = !rt ? 'Без ранга' : tier >= 8 ? 'Титан' : MEDALS[tier] + (stars ? ' ' + stars : '');
+  document.title = pr.personaname + ' · Dota 2';
+  app.innerHTML = `
+  <header><div class="wrap">
+    <div class="hero">
+      <img class="ava" src="${esc(pr.avatarfull)}" alt="">
+      <div><h1>${esc(pr.personaname)}</h1>
+        <div class="sub"><span>${esc(medal)}</span>
+          <a href="https://www.dotabuff.com/players/${ID}" rel="noopener">Dotabuff</a>
+          <a href="https://www.opendota.com/players/${ID}" rel="noopener">OpenDota</a>
+          ${pr.profileurl ? `<a href="${esc(pr.profileurl)}" rel="noopener">Steam</a>` : ''}</div></div>
+    </div>
+    <nav class="tabs"><a href="#"${tab === 'overview' ? ' aria-current="page"' : ''}>Обзор</a><a href="#stats"${tab === 'stats' ? ' aria-current="page"' : ''}>Статистика</a></nav>
+  </div></header>
+  <main class="wrap">${body}</main>`;
+}
+
+function overviewHTML() {
+  const { p, totals, recent, month, H } = D;
   const pr = p.profile, rt = p.rank_tier || 0, tier = Math.floor(rt / 10), stars = rt % 10;
   const medal = !rt ? 'Без ранга' : tier >= 8 ? 'Титан' : MEDALS[tier] + (stars ? ' ' + stars : '');
   const last = recent[0], now = Date.now() / 1000;
@@ -122,18 +199,7 @@ function render(p, totals, recent, month, H) {
            <div class="ends"><span>Рекрут</span><span>Титан</span></div>`}`;
   }
 
-  document.title = pr.personaname + ' · Dota 2';
-  app.innerHTML = `
-  <header><div class="wrap hero">
-    <img class="ava" src="${esc(pr.avatarfull)}" alt="">
-    <div><h1>${esc(pr.personaname)}</h1>
-      <div class="sub"><span>${esc(medal)}</span>
-        <a href="https://www.dotabuff.com/players/${ID}" rel="noopener">Dotabuff</a>
-        <a href="https://www.opendota.com/players/${ID}" rel="noopener">OpenDota</a>
-        ${pr.profileurl ? `<a href="${esc(pr.profileurl)}" rel="noopener">Steam</a>` : ''}</div></div>
-  </div></header>
-
-  <main class="wrap"><div class="cards">
+  return `<div class="cards">
     <section class="card">
       <h2>Последняя игра</h2>
       <div id="live" class="status"><i></i>Проверяем текущие игры…</div>
@@ -157,7 +223,77 @@ function render(p, totals, recent, month, H) {
       <div class="kv"><span>За 7 дней</span><b>${(dsum(now - 7 * 86400) / 3600).toFixed(1).replace('.', ',')} ч</b></div>
       <div class="kv"><span>За 30 дней</span><b>${(dsum(now - 30 * 86400) / 3600).toFixed(1).replace('.', ',')} ч</b></div>
     </section>
-  </div></main>`;
+  </div>`;
+}
+
+function periodStats(from) {
+  const m = D.month.filter(x => x.start_time >= from), n = m.length;
+  const sum = k => m.reduce((a, x) => a + (x[k] || 0), 0), w = m.filter(won).length;
+  const by = {};
+  for (const x of m) { const h = by[x.hero_id] ||= { g: 0, w: 0 }; h.g++; if (won(x)) h.w++; }
+  const top = Object.keys(by).sort((a, b) => by[b].g - by[a].g)[0];
+  return { n, w, l: n - w, kda: dec((sum('kills') + sum('assists')) / Math.max(1, sum('deaths'))),
+    k: n ? dec(sum('kills') / n) : '0', d: n ? dec(sum('deaths') / n) : '0', a: n ? dec(sum('assists') / n) : '0',
+    gpm: n ? Math.round(sum('gold_per_min') / n) : 0, xpm: n ? Math.round(sum('xp_per_min') / n) : 0,
+    top: top ? `${hero(top).localized_name} (${by[top].g}, ${pct(by[top].w, by[top].g)}% побед)` : '—' };
+}
+
+function periodCard(title, sub, p) {
+  return `<section class="card"><h2>${esc(title)}</h2><p class="note">${esc(sub)}</p>
+    <div class="big"><strong>${p.n ? pct(p.w, p.n) + '%' : '—'}</strong><span>${p.w} побед – ${p.l} пор. · ${p.n} ${plural(p.n, ['игра', 'игры', 'игр'])}</span></div>
+    <div class="wlbar"><i class="W" style="width:${p.n ? p.w / p.n * 100 : 0}%"></i><i class="L" style="width:${p.n ? p.l / p.n * 100 : 0}%"></i></div>
+    ${[['KDA', p.kda], ['У / С / П', `${p.k} / ${p.d} / ${p.a}`], ['GPM / XPM', `${p.gpm} / ${p.xpm}`], ['Чаще всего', p.top]]
+      .map(([k, v]) => `<div class="kv"><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</section>`;
+}
+
+function dailyChart() {
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const days = Array.from({ length: 30 }, (_, i) => { const d = new Date(start); d.setDate(d.getDate() - 29 + i); return { d, w: 0, l: 0 }; });
+  for (const m of D.month) {
+    const t = new Date(m.start_time * 1000); t.setHours(0, 0, 0, 0);
+    const day = days.find(x => x.d.getTime() === t.getTime());
+    if (day) won(m) ? day.w++ : day.l++;
+  }
+  const max = Math.max(1, ...days.map(x => x.w + x.l));
+  const fmt = d => d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+  return `<div class="days">${days.map(x => `<div title="${esc(fmt(x.d))}: ${x.w} побед, ${x.l} пор.">
+      <i class="W" style="height:${x.w / max * 100}%"></i><i class="L" style="height:${x.l / max * 100}%"></i></div>`).join('')}</div>
+    <div class="dlab">${days.map((x, i) => `<span>${i === 29 ? 'Сегодня' : i % 7 === 1 ? esc(fmt(x.d)) : ''}</span>`).join('')}</div>`;
+}
+
+function statsHTML() {
+  const { recent } = D, { wl, heroes } = S, games = wl.win + wl.lose;
+  const now = Date.now() / 1000, today = new Date(); today.setHours(0, 0, 0, 0);
+  const top = heroes.filter(h => h.games > 0).slice(0, 10), topMax = Math.max(1, ...top.map(h => h.games));
+  return `
+  <div class="cards">
+    ${periodCard('Сегодня', 'С полуночи по вашему времени', periodStats(today.getTime() / 1000))}
+    ${periodCard('7 дней', 'Последняя неделя', periodStats(now - 7 * DAY))}
+    ${periodCard('30 дней', 'Последний месяц', periodStats(now - 30 * DAY))}
+  </div>
+  <p class="note" style="margin-top:12px">За всё время: ${pct(wl.win, games)}% побед в ${nf(games)} ${plural(games, ['матче', 'матчах', 'матчах'])}. Учитываются все режимы, включая турбо.</p>
+
+  <div class="block"><h3>Игры по дням</h3><p class="legend">Последние 30 дней. Зелёный — победы, красный — поражения.</p>
+    <div class="card">${dailyChart()}</div></div>
+
+  <div class="block"><h3>Любимые герои</h3><p class="legend">За всё время. Полоса — число игр, справа — процент побед.</p>
+    <div class="card">${top.map(h => { const w = pct(h.win, h.games); return `
+      <div class="hrow"><img src="${esc(himg(h.hero_id))}" alt="">
+        <div><div class="hname">${esc(hero(h.hero_id).localized_name)}<small>${nf(h.games)} ${plural(h.games, ['игра', 'игры', 'игр'])}</small></div>
+        <div class="bar"><i style="width:${h.games / topMax * 100}%;background:${w >= 50 ? 'var(--rad)' : 'var(--dire)'}"></i></div></div>
+        <div class="pct">${w}%</div></div>`; }).join('') || '<p class="note">Нет данных.</p>'}</div></div>
+
+  <div class="block"><h3>Последние матчи</h3>
+    <div class="card scroll"><table>
+      <thead><tr><th>Герой</th><th>Итог</th><th>У / С / П</th><th>GPM</th><th>XPM</th><th>Урон</th><th>Длит.</th><th>Режим</th><th>Когда</th></tr></thead>
+      <tbody>${recent.map(m => `<tr>
+        <td><img src="${esc(himg(m.hero_id))}" alt="">${esc(hero(m.hero_id).localized_name)}</td>
+        <td class="res"><a href="https://www.opendota.com/matches/${esc(m.match_id)}" rel="noopener" style="color:${won(m) ? 'var(--rad)' : 'var(--dire)'}">${won(m) ? 'Победа' : 'Поражение'}</a></td>
+        <td>${m.kills} / ${m.deaths} / ${m.assists}</td><td>${m.gold_per_min}</td><td>${m.xp_per_min}</td>
+        <td>${nf(m.hero_damage || 0)}</td><td>${mmss(m.duration)}</td>
+        <td>${esc(MODES[m.game_mode] || 'Режим ' + m.game_mode)}${m.lobby_type === 7 ? ' · рейтинг' : ''}</td>
+        <td>${esc(ago(m.start_time))}</td></tr>`).join('')}</tbody></table>
+      ${recent.length ? '' : '<p class="note">Нет открытых матчей.</p>'}</div></div>`;
 }
 
 // OpenDota's /live lists the live games it tracks, mostly higher-ranked ones.
@@ -166,15 +302,11 @@ async function checkLive(H) {
   try {
     for (const x of await get('/live')) { const p = (x.players || []).find(p => String(p.account_id) === ID); if (p) { me = p; g = x; break; } }
   } catch (e) {}
+  liveHTML = me
+    ? { className: 'status on', innerHTML: `<i></i>Сейчас в игре${me.hero_id ? ': ' + esc((H[me.hero_id] || {}).localized_name || '') : ''} · ${Math.floor((g.game_time || 0) / 60)} мин` }
+    : { className: 'status', innerHTML: '<i></i>Не найден в текущих играх' };
   const el = document.getElementById('live');
-  if (!el) return;
-  if (me) {
-    el.className = 'status on';
-    el.innerHTML = `<i></i>Сейчас в игре${me.hero_id ? ': ' + esc((H[me.hero_id] || {}).localized_name || '') : ''} · ${Math.floor((g.game_time || 0) / 60)} мин`;
-  } else {
-    el.className = 'status';
-    el.innerHTML = '<i></i>Не найден в текущих играх';
-  }
+  if (el) Object.assign(el, liveHTML);
 }
 
 document.getElementById('refresh').addEventListener('click', async () => {
@@ -184,6 +316,7 @@ document.getElementById('refresh').addEventListener('click', async () => {
   catch (e) { s.textContent = 'Не удалось отправить запрос.'; }
 });
 
+addEventListener('hashchange', () => { show(); scrollTo(0, 0); });
 load();
 }
 </script>
