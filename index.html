@@ -23,7 +23,7 @@ header{background:var(--band);color:var(--bandink);padding:32px 0 40px;border-bo
 .ava{width:110px;height:110px;border-radius:14px;border:3px solid var(--dire);object-fit:cover;background:#2a201c}
 header h1{font-size:clamp(40px,7vw,56px)}
 .sub{color:#cdbcaa;display:flex;gap:14px;flex-wrap:wrap;margin-top:6px}
-main{padding:36px 0 32px}
+main.wrap{padding-top:28px;padding-bottom:32px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px}
 .card{background:var(--panel);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:6px}
 .card h2{font-size:26px}
@@ -37,6 +37,16 @@ main{padding:36px 0 32px}
 .medal img{position:absolute;inset:0;width:100%;height:100%}
 .rank .num{margin:0;font-size:clamp(38px,4.5vw,52px)}
 .medal:empty{display:none}
+.goal{display:grid;grid-template-columns:auto minmax(0,1fr);gap:28px;align-items:center;background:var(--panel);border-radius:14px;padding:28px;margin-bottom:20px;border-top:6px solid var(--gold)}
+.medal.big{width:160px;height:160px}
+.eyebrow{margin:0;color:var(--mute);font-weight:600;font-size:17px}
+.goalnum{font:700 clamp(96px,14vw,150px)/.95 "Roboto Condensed",sans-serif;display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;color:var(--gold)}
+.goalnum span{font-size:clamp(26px,3.4vw,38px);color:var(--ink)}
+.pips{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0 12px}
+.pips i{width:clamp(36px,5vw,52px);aspect-ratio:1;border-radius:10px;border:3px dashed var(--gold);display:block}
+.pips i.won{background:var(--gold);border-style:solid}
+[hidden]{display:none!important}
+
 .track{height:12px;border-radius:6px;background:light-dark(#ece3d6,#2c2320);overflow:hidden;margin:8px 0 2px}
 .track i{display:block;height:100%;background:linear-gradient(90deg,var(--dire),var(--gold))}
 .ends{display:flex;justify-content:space-between;color:var(--mute);font-size:14px}
@@ -77,7 +87,7 @@ button{font:600 16px Inter,sans-serif;min-height:44px;padding:0 18px;border-radi
 button:focus-visible,a:focus-visible{outline:3px solid #e8b54a;outline-offset:2px}
 .msg{padding:48px 0;text-align:center;color:var(--mute)}
 footer{padding:28px 0;color:var(--mute);font-size:14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
-@media(max-width:600px){table{font-size:13px}.hero{grid-template-columns:1fr}.ava{width:84px;height:84px}.medal{width:76px;height:76px}}
+@media(max-width:600px){.goal{grid-template-columns:1fr;padding:22px}.medal.big{width:110px;height:110px}table{font-size:13px}.hero{grid-template-columns:1fr}.ava{width:84px;height:84px}.medal{width:76px;height:76px}}
 @media(prefers-reduced-motion:no-preference){.status.on i{animation:pulse 1.6s infinite}@keyframes pulse{50%{box-shadow:0 0 0 7px #3fbf5500}}}
 </style>
 </head>
@@ -92,6 +102,9 @@ footer{padding:28px 0;color:var(--mute);font-size:14px;display:flex;gap:16px;ali
 {
 const ID = '111016215';
 const API = 'https://api.opendota.com/api';
+// Wins left to Titan as shown in the game at a known moment (15 Dec 2026).
+// Ranked wins after that moment count down, ranked losses add one back.
+const TITAN_ANCHOR = { left: 4, time: 1797362767 };
 const ICONS = 'https://www.opendota.com/assets/images/dota2/rank_icons/';
 const MEDALS = ['', 'Рекрут', 'Страж', 'Рыцарь', 'Герой', 'Легенда', 'Властелин', 'Божество', 'Титан'];
 const app = document.getElementById('app');
@@ -120,13 +133,15 @@ let liveTimer, D = null, S = null, liveHTML = null;
 
 async function load() {
   clearInterval(liveTimer);
+  let ranked;
   try {
     const [p, totals, recent, month, H] = await Promise.all([
       get(`/players/${ID}`), get(`/players/${ID}/totals?significant=0`), get(`/players/${ID}/recentMatches`),
       get(`/players/${ID}/matches?date=30&significant=0&` + FIELDS.map(f => 'project=' + f).join('&')),
-      get('/constants/heroes')]);
+      get('/constants/heroes'),
+      get(`/players/${ID}/matches?lobby_type=7&limit=100&project=start_time&project=player_slot&project=radiant_win`)]).then(r => { ranked = r.pop(); return r; });
     if (!p.profile) throw new Error('у аккаунта нет открытого профиля');
-    D = { p, totals, recent, month, H }; S = null;
+    D = { p, totals, recent, month, H, ranked }; S = null;
     show();
     const check = () => checkLive(H);
     check(); liveTimer = setInterval(check, 60000);
@@ -183,36 +198,32 @@ function overviewHTML() {
   const dur = totals.find(t => t.field === 'duration') || {};
   const total = dur.sum || 0, games = dur.n || 0;
 
-  // Rank: 35 star steps from Рекрут 1 to Божество 5, then Титан.
-  let rank;
-  if (!rt) {
-    rank = `<div class="num">Без ранга</div><p class="note">OpenDota не показывает медаль этого игрока.</p>`;
-  } else {
-    const step = tier >= 8 ? 36 : (tier - 1) * 5 + Math.max(1, stars), left = 36 - step;
-    rank = `<div class="rank">
-        <div class="medal"><img src="${ICONS}rank_icon_${Math.min(tier, 8)}.png" alt="" onerror="this.remove()">${tier < 8 && stars ? `<img src="${ICONS}rank_star_${stars}.png" alt="" onerror="this.remove()">` : ''}</div>
-        <div class="num">${esc(medal)}</div></div>
-      ${tier >= 8
-        ? `<p class="note">Высший ранг${p.leaderboard_rank ? ', место в таблице лидеров: ' + esc(p.leaderboard_rank) : ''}.</p>`
-        : `<div class="kv"><span>До Титана</span><b>${left} ${plural(left, ['звезда', 'звезды', 'звёзд'])}</b></div>
-           <div class="track"><i style="width:${step / 36 * 100}%"></i></div>
-           <div class="ends"><span>Рекрут</span><span>Титан</span></div>`}`;
-  }
+  // Wins to Titan, counted from the anchor.
+  const since = D.ranked.filter(m => m.start_time > TITAN_ANCHOR.time);
+  const w = since.filter(won).length, l = since.length - w;
+  const left = tier >= 8 ? 0 : Math.max(0, TITAN_ANCHOR.left - w + l);
+  const done = Math.min(w, 20), slots = Math.min(left, 30);
+  const anchorDay = new Date(TITAN_ANCHOR.time * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+  const goal = `<section class="goal">
+    <div class="medal big">${rt ? `<img src="${ICONS}rank_icon_${Math.min(tier, 8)}.png" alt="" onerror="this.remove()">${tier < 8 && stars ? `<img src="${ICONS}rank_star_${stars}.png" alt="" onerror="this.remove()">` : ''}` : ''}</div>
+    <div>
+      <p class="eyebrow">${esc(medal)} → Титан</p>
+      ${left ? `<div class="goalnum">${left}<span>${plural(left, ['победа', 'победы', 'побед'])} до Титана</span></div>`
+             : `<div class="goalnum">Титан<span>${tier >= 8 && p.leaderboard_rank ? 'место в таблице лидеров: ' + esc(p.leaderboard_rank) : 'ранг достигнут'}</span></div>`}
+      ${left ? `<div class="pips" aria-hidden="true">${'<i class="won"></i>'.repeat(done)}${'<i></i>'.repeat(slots)}</div>` : ''}
+      <p class="note">С ${esc(anchorDay)} в рейтинге: ${w} ${plural(w, ['победа', 'победы', 'побед'])}, ${l} ${plural(l, ['поражение', 'поражения', 'поражений'])}. Каждое поражение добавляет одну победу.</p>
+    </div>
+  </section>`;
 
-  return `<div class="cards">
+  return `${goal}<div class="cards">
     <section class="card">
       <h2>Последняя игра</h2>
-      <div id="live" class="status"><i></i>Проверяем текущие игры…</div>
+      <div id="live" class="status on" hidden></div>
       ${last ? `<div class="num">${esc(ago(last.start_time + last.duration))}</div>
         <p class="note">Закончилась: ${esc(when(last.start_time + last.duration))}</p>
         <div class="kv"><span>Герой</span><b>${esc((H[last.hero_id] || {}).localized_name || '—')}</b></div>
         <div class="kv"><span>Результат</span><b style="color:${won(last) ? 'var(--rad)' : 'var(--dire)'}">${won(last) ? 'Победа' : 'Поражение'} · ${last.kills}/${last.deaths}/${last.assists}</b></div>`
         : '<p class="note">Нет открытых матчей.</p>'}
-    </section>
-
-    <section class="card">
-      <h2>Текущий ранг</h2>
-      ${rank}
     </section>
 
     <section class="card">
@@ -303,8 +314,8 @@ async function checkLive(H) {
     for (const x of await get('/live')) { const p = (x.players || []).find(p => String(p.account_id) === ID); if (p) { me = p; g = x; break; } }
   } catch (e) {}
   liveHTML = me
-    ? { className: 'status on', innerHTML: `<i></i>Сейчас в игре${me.hero_id ? ': ' + esc((H[me.hero_id] || {}).localized_name || '') : ''} · ${Math.floor((g.game_time || 0) / 60)} мин` }
-    : { className: 'status', innerHTML: '<i></i>Не найден в текущих играх' };
+    ? { hidden: false, innerHTML: `<i></i>Сейчас в игре${me.hero_id ? ': ' + esc((H[me.hero_id] || {}).localized_name || '') : ''} · ${Math.floor((g.game_time || 0) / 60)} мин` }
+    : { hidden: true, innerHTML: '' };
   const el = document.getElementById('live');
   if (el) Object.assign(el, liveHTML);
 }
